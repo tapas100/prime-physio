@@ -27,7 +27,7 @@ const toIso = (date: string, time: string) => {
   if (Number.isNaN(parsed.getTime())) throw new Error('Enter a valid date and time.');
   return parsed.toISOString();
 };
-const parseApiDate = (value: string) => new Date(/(?:Z|[+-]\\d{2}:?\\d{2})$/.test(value) ? value : `${value}Z`);
+const parseApiDate = (value: string) => new Date(/(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`);
 const prettyDate = (value: string) => parseApiDate(value).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const prettyTime = (value: string) => parseApiDate(value).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const statusLabel: Record<Appointment['status'], string> = {
