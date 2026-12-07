@@ -13,7 +13,7 @@ export class ApiError extends Error {
 export function createApiClient(options: ApiClientOptions) {
   async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const token = await options.getAccessToken?.();
-    const response = await fetch(new URL(path.replace(/^\\/+/, ''), options.baseUrl), {
+    const response = await fetch(new URL(path.replace(/^\/+/, ''), options.baseUrl), {
       ...init,
       headers: {
         Accept: 'application/json',
