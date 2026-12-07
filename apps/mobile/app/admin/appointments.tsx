@@ -27,8 +27,9 @@ const toIso = (date: string, time: string) => {
   if (Number.isNaN(parsed.getTime())) throw new Error('Enter a valid date and time.');
   return parsed.toISOString();
 };
-const prettyDate = (value: string) => new Date(value).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-const prettyTime = (value: string) => new Date(value).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const parseApiDate = (value: string) => new Date(/(?:Z|[+-]\\d{2}:?\\d{2})$/.test(value) ? value : `${value}Z`);
+const prettyDate = (value: string) => parseApiDate(value).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const prettyTime = (value: string) => parseApiDate(value).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const statusLabel: Record<Appointment['status'], string> = {
   scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled',
 };
@@ -105,8 +106,8 @@ export default function AdminAppointments() {
       Alert.alert('Appointment locked', 'Only scheduled appointments can be rescheduled or reassigned.');
       return;
     }
-    const start = new Date(item.scheduled_start);
-    const end = item.scheduled_end ? new Date(item.scheduled_end) : new Date(start.getTime() + 45 * 60000);
+    const start = parseApiDate(item.scheduled_start);
+    const end = item.scheduled_end ? parseApiDate(item.scheduled_end) : new Date(start.getTime() + 45 * 60000);
     setMode('edit'); setEditing(item); setPatientId(item.patient_id); setPhysioId(item.physiotherapist_id);
     setDate(localDate(start)); setStartTime(localTime(start)); setEndTime(localTime(end));
     setModalVisible(true);
