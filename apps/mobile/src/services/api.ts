@@ -3,7 +3,7 @@ import { createApiClient } from '@prime-physio/api-client';
 
 const configuredBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
 const baseUrl = configuredBaseUrl
-  ? `${configuredBaseUrl.replace(/\\/+$/, '')}/`
+  ? `${configuredBaseUrl.replace(/\/+$/, '')}/`
   : undefined;
 
 export const api = baseUrl
