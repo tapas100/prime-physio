@@ -18,6 +18,7 @@ type Appointment = {
   status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
 };
 type FormMode = 'create' | 'edit';
+type AppointmentDetail = Appointment & { session_summary?: { performed: string; observations?: string | null; patient_response?: string | null; additional_notes?: string | null; performed_by_id: string; created_at: string } | null };
 const pad = (n: number) => String(n).padStart(2, '0');
 const localDate = (value: Date) => `${value.getFullYear()}-${pad(value.getMonth()+1)}-${pad(value.getDate())}`;
 const localTime = (value: Date) => `${pad(value.getHours())}:${pad(value.getMinutes())}`;
@@ -45,6 +46,9 @@ export default function AdminAppointments() {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | Appointment['status']>('all');
   const [modalVisible, setModalVisible] = useState(false);
+  const [detailVisible, setDetailVisible] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [selectedDetail, setSelectedDetail] = useState<AppointmentDetail | null>(null);
   const [mode, setMode] = useState<FormMode>('create');
   const [editing, setEditing] = useState<Appointment | null>(null);
   const [patientId, setPatientId] = useState('');
@@ -89,6 +93,13 @@ export default function AdminAppointments() {
     setDate(localDate(new Date())); setStartTime('10:00'); setEndTime('10:45');
     setModalVisible(true);
   };
+  const openAppointment = async (item: Appointment) => {
+    setDetailVisible(true); setDetailLoading(true); setSelectedDetail(null);
+    try { setSelectedDetail(await requireApi().get<AppointmentDetail>(`appointments/${item.id}`)); }
+    catch (err) { setDetailVisible(false); Alert.alert('Unable to load appointment', err instanceof Error ? err.message : 'Please try again.'); }
+    finally { setDetailLoading(false); }
+  };
+
   const openEdit = (item: Appointment) => {
     if (item.status !== 'scheduled') {
       Alert.alert('Appointment locked', 'Only scheduled appointments can be rescheduled or reassigned.');
@@ -147,7 +158,7 @@ export default function AdminAppointments() {
   const renderAppointment = ({ item }: { item: Appointment }) => {
     const patient = patientMap.get(item.patient_id);
     const physio = physioMap.get(item.physiotherapist_id);
-    return <Pressable style={s.card} onPress={() => openEdit(item)}>
+    return <Pressable style={s.card} onPress={() => { void openAppointment(item); }}> 
       <View style={s.cardTop}>
         <View style={s.dateIcon}><Ionicons name="calendar-outline" size={18} color={colors.accent}/></View>
         <View style={{ flex: 1 }}>
@@ -199,6 +210,39 @@ export default function AdminAppointments() {
         ListEmptyComponent={<View style={s.center}><Ionicons name="calendar-clear-outline" size={34} color={colors.textSecondary}/><Text style={s.emptyTitle}>No appointments found</Text><Text style={s.emptyText}>Create an appointment to add it to the clinic schedule.</Text></View>}
       />
     }
+    <Modal visible={detailVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setDetailVisible(false)}>
+      <SafeAreaView style={s.modalPage}>
+        <View style={s.modalHeader}>
+          <View><Text style={s.kicker}>APPOINTMENT DETAILS</Text><Text style={s.modalTitle}>Booking overview</Text></View>
+          <Pressable onPress={() => setDetailVisible(false)} style={s.closeButton}><Ionicons name="close" size={22} color={colors.text}/></Pressable>
+        </View>
+        {detailLoading ? <View style={s.center}><ActivityIndicator color={colors.accent}/><Text style={s.emptyText}>Loading appointment…</Text></View> : selectedDetail ? <ScrollView contentContainerStyle={s.form}>
+          <View style={s.detailCard}>
+            <Text style={s.fieldLabel}>STATUS</Text>
+            <View style={[s.status,{backgroundColor:statusColor[selectedDetail.status]+'18',alignSelf:'flex-start'}]}><Text style={[s.statusText,{color:statusColor[selectedDetail.status]}]}>{statusLabel[selectedDetail.status]}</Text></View>
+            <Text style={s.fieldLabel}>DATE & TIME</Text>
+            <Text style={s.detailValue}>{prettyDate(selectedDetail.scheduled_start)}</Text>
+            <Text style={s.detailMeta}>{prettyTime(selectedDetail.scheduled_start)}{selectedDetail.scheduled_end ? ` – ${prettyTime(selectedDetail.scheduled_end)}` : ''}</Text>
+            <Text style={s.fieldLabel}>PATIENT</Text>
+            <Text style={s.detailValue}>{patientMap.get(selectedDetail.patient_id)?.full_name ?? 'Patient'}</Text>
+            <Text style={s.detailMeta}>{patientMap.get(selectedDetail.patient_id)?.email ?? ''}</Text>
+            <Text style={s.fieldLabel}>PHYSIOTHERAPIST</Text>
+            <Text style={s.detailValue}>{physioMap.get(selectedDetail.physiotherapist_id)?.full_name ?? 'Physiotherapist'}</Text>
+          </View>
+          {selectedDetail.session_summary ? <View style={s.detailCard}>
+            <Text style={s.sectionTitle}>Session summary</Text>
+            <Text style={s.fieldLabel}>PERFORMED</Text><Text style={s.detailBody}>{selectedDetail.session_summary.performed}</Text>
+            {selectedDetail.session_summary.observations ? <><Text style={s.fieldLabel}>OBSERVATIONS</Text><Text style={s.detailBody}>{selectedDetail.session_summary.observations}</Text></> : null}
+            {selectedDetail.session_summary.patient_response ? <><Text style={s.fieldLabel}>PATIENT RESPONSE</Text><Text style={s.detailBody}>{selectedDetail.session_summary.patient_response}</Text></> : null}
+            {selectedDetail.session_summary.additional_notes ? <><Text style={s.fieldLabel}>ADDITIONAL NOTES</Text><Text style={s.detailBody}>{selectedDetail.session_summary.additional_notes}</Text></> : null}
+          </View> : null}
+          {selectedDetail.status === 'scheduled' ? <View style={{gap:10}}>
+            <PrimeButton label="Reschedule or reassign" onPress={() => { setDetailVisible(false); openEdit(selectedDetail); }}/>
+            <PrimeButton label="Cancel appointment" variant="secondary" onPress={() => { setDetailVisible(false); cancelAppointment(selectedDetail); }}/>
+          </View> : null}
+        </ScrollView> : null}
+      </SafeAreaView>
+    </Modal>
     <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setModalVisible(false)}>
       <SafeAreaView style={s.modalPage}>
         <View style={s.modalHeader}>
@@ -262,6 +306,11 @@ const s = StyleSheet.create({
   modalTitle:{fontSize:22,fontWeight:'800',color:colors.text,marginTop:5},
   closeButton:{width:38,height:38,borderRadius:19,backgroundColor:colors.surface,alignItems:'center',justifyContent:'center'},
   form:{padding:20,paddingBottom:36},
+  detailCard:{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:radius.card,padding:16,marginBottom:14},
+  detailValue:{fontSize:15,fontWeight:'800',color:colors.text},
+  detailMeta:{fontSize:12,color:colors.textSecondary,marginTop:4},
+  detailBody:{fontSize:13,color:colors.text,lineHeight:20},
+  sectionTitle:{fontSize:17,fontWeight:'800',color:colors.text,marginBottom:4},
   fieldLabel:{fontSize:10,fontWeight:'800',letterSpacing:1,color:colors.textSecondary,marginTop:17,marginBottom:9},
   option:{flexDirection:'row',alignItems:'center',gap:10,padding:11,borderRadius:13,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,marginBottom:7},
   optionSelected:{borderColor:colors.accent,backgroundColor:colors.accentSoft},
